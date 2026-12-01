@@ -24,15 +24,22 @@ def main() -> None:
         return
 
     request = (
-        "Find my email with the exact subject "
-        "'Agentic AI - Body Retrieval Test'. "
-        "Read its plain-text body and write a short, friendly, "
-        "professional reply confirming that the test message "
-        "was successfully received and understood. "
-        "Keep the reply under 80 words. "
-        "Create a reply draft in the original Gmail conversation. "
-        "Do not send the email."
+        "Find any remaining unsent reply drafts in my "
+        "'Agentic AI - Body Retrieval Test' conversation. "
+        "Tell me how many you found and briefly describe them. "
+        "Do not send anything."
     )
+
+    # request = (
+    #     "Find my email with the exact subject "
+    #     "'Agentic AI - Body Retrieval Test'. "
+    #     "Read its plain-text body and write a short, friendly, "
+    #     "professional reply confirming that the test message "
+    #     "was successfully received and understood. "
+    #     "Keep the reply under 80 words. "
+    #     "Create a reply draft in the original Gmail conversation. "
+    #     "Do not send the email."
+    # )
 
     # request = (
     #     f"Create a Gmail draft addressed to {recipient}. "
