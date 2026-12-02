@@ -8,6 +8,7 @@ from googleapiclient.discovery import build
 
 from .approval import request_approval
 from .gmail_auth import get_credentials
+from .gmail_send import send_approved_test_draft
 from .gmail_tools import create_draft as gmail_create_draft
 from .gmail_tools import (
     create_reply_draft as gmail_create_reply_draft,
@@ -406,6 +407,52 @@ def list_test_reply_drafts() -> list[dict]:
     return eligible
 
 
+def send_test_reply_draft(draft_id: str) -> dict:
+    """Request sending one eligible Gmail test reply draft.
+
+    Args:
+        draft_id: Gmail draft ID returned by list_test_reply_drafts.
+    """
+    print("\n[TOOL START] send_test_reply_draft")
+
+    # Independently obtain eligible drafts from Gmail.
+    eligible = list_test_reply_drafts()
+
+    if not any(item["draft_id"] == draft_id for item in eligible):
+        print("[TOOL RESULT] Draft not eligible")
+        return {"status": "denied", "message": "Unknown draft ID."}
+
+    # Establish the expected conversion independently
+    allowed = os.getenv("GMAIL_TEST_RECIPIENT", "").strip()
+    candidates = gmail_search_emails(
+        'subject:"Agentic AI - Body Retrieval Test"',
+        max_results=20,
+    )
+
+    originals = [
+        email
+        for item in candidates
+        if (
+            (email := gmail_get_email_content(item["id"]))["subject"]
+            == "Agentic AI - Body Retrieval Test"
+            and parseaddr(email["sender"])[1].casefold() == allowed.casefold()
+        )
+    ]
+
+    if len(originals) != 1:
+        return {"status": "denied", "message": "Ambiguous conversation."}
+
+    result = send_approved_test_draft(
+        draft_id=draft_id,
+        expected_thread_id=originals[0]["thread_id"],
+    )
+
+    print(f"[TOOL RESULT] {result['status']}")
+    print("[TOOL END]\n")
+
+    return result
+
+
 def run_agent(request: str) -> str:
     """Run the Gmail assistant with two read-only tools."""
 
@@ -417,12 +464,21 @@ def run_agent(request: str) -> str:
             {
                 "role": "system",
                 "content": (
-                    "You are a read-only Gmail draft inspection assistant. "
-                    "Use the available tool to discover eligible test drafts. "
-                    "Report the number of drafts and briefly describe each one. "
-                    "Do not claim that any draft has been sent. "
-                    "You have no permission or tools to send emails."
+                    "You are a Gmail test assistant. "
+                    "First discover eligible unsent test reply drafts. "
+                    "Use send_test_reply_draft only when the user explicitly "
+                    "requests sending an existing draft. "
+                    "The tool enforces recipient verification and human approval. "
+                    "If approval is cancelled or denied, do not retry. "
+                    "Never claim an email was sent unless the tool confirms success."
                 ),
+                # "content": (
+                #     "You are a read-only Gmail draft inspection assistant. "
+                #     "Use the available tool to discover eligible test drafts. "
+                #     "Report the number of drafts and briefly describe each one. "
+                #     "Do not claim that any draft has been sent. "
+                #     "You have no permission or tools to send emails."
+                # ),
                 # "content": (
                 #     "You are a Gmail assistant preparing reply drafts. "
                 #     "Use search_emails to locate the requested message. "
@@ -480,6 +536,7 @@ def run_agent(request: str) -> str:
         ],
         tools=[
             list_test_reply_drafts,
+            send_test_reply_draft,
             # search_unread_from_sender,
             # search_emails,
             # get_email,
@@ -497,7 +554,7 @@ def run_agent(request: str) -> str:
         #     mark_email_as_unread,
         #     create_draft,
         # ],
-        max_turns=3,
+        max_turns=5,
     )
 
     return response.choices[0].message.content or ""
