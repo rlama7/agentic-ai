@@ -58,6 +58,7 @@ def send_approved_test_draft(
             "Subject": before["subject"],
             "Body": before["body"],
         },
+        confirmation_text="YES SEND",
     )
 
     if not approved:

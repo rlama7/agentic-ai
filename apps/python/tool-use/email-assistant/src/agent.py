@@ -17,6 +17,7 @@ from .gmail_tools import (
     get_email as gmail_get_email,
 )
 from .gmail_tools import get_email_content as gmail_get_email_content
+from .gmail_tools import get_email_status as gmail_get_email_status
 from .gmail_tools import (
     mark_email_as_read as gmail_mark_email_as_read,
 )
@@ -25,6 +26,7 @@ from .gmail_tools import search_emails as gmail_search_emails
 from .gmail_tools import (
     search_unread_from_sender as gmail_search,
 )
+from .gmail_tools import trash_email as gmail_trash_email
 from .privacy import mask_email
 from .send_draft_demo import get_draft_snapshot
 
@@ -453,6 +455,61 @@ def send_test_reply_draft(draft_id: str) -> dict:
     return result
 
 
+def delete_email(message_id: str) -> dict:
+    """Move one selected Gmail message to Trash after user approval.
+
+    Args:
+        message_id: Gmail message ID returned by a search tool.
+    """
+    print("\n[TOOL START] delete_email")
+
+    if not message_id.strip():
+        raise ValueError("Message ID cannot be empty.")
+
+    # Preview the exact message selected by the agent.
+    email = gmail_get_email_content(message_id)
+    labels = gmail_get_email_status(message_id)["labels"]
+
+    # Restrict deletion to our controlled test message.
+    allowed = os.getenv("GMAIL_TEST_RECIPIENT", "").strip()
+
+    if (
+        not allowed
+        or parseaddr(email["sender"])[1].casefold() != allowed.casefold()
+        or email["subject"] != "Agentic AI - Body Retrieval Test"
+        or "TRASH" in labels
+    ):
+        return {
+            "status": "denied",
+            "message": "Message is outside the permitted test scope.",
+        }
+
+    approved = request_approval(
+        action="MOVE EMAIL TO TRASH",
+        details={
+            "From": mask_email(parseaddr(email["sender"])[1]),
+            "Subject": email["subject"],
+            "Date": email["date"],
+        },
+        confirmation_text="YES DELETE",
+    )
+
+    if not approved:
+        return {"status": "cancelled", "message": "Nothing deleted."}
+
+    result = gmail_trash_email(message_id)
+
+    print(f"[TOOL RESULT] trashed={result['trashed']}")
+    print("[TOOL END]\n")
+
+    return {
+        "status": "success" if result["trashed"] else "failed",
+        "message": "Message moved to Trash."
+        if result["trashed"]
+        else "Trash operation could not be confirmed.",
+    }
+
+
 def run_agent(request: str) -> str:
     """Run the Gmail assistant with two read-only tools."""
 
@@ -465,13 +522,23 @@ def run_agent(request: str) -> str:
                 "role": "system",
                 "content": (
                     "You are a Gmail test assistant. "
-                    "First discover eligible unsent test reply drafts. "
-                    "Use send_test_reply_draft only when the user explicitly "
-                    "requests sending an existing draft. "
-                    "The tool enforces recipient verification and human approval. "
-                    "If approval is cancelled or denied, do not retry. "
-                    "Never claim an email was sent unless the tool confirms success."
+                    "Use search_emails to find the requested message. "
+                    "Use get_email to verify its identity. "
+                    "Only use delete_email when explicitly requested. "
+                    "The delete_email tool moves one message to Trash "
+                    "and requires human confirmation. "
+                    "If cancelled or denied, do not retry. "
+                    "Never claim a deletion succeeded unless confirmed by the tool."
                 ),
+                # "content": (
+                #     "You are a Gmail test assistant. "
+                #     "First discover eligible unsent test reply drafts. "
+                #     "Use send_test_reply_draft only when the user explicitly "
+                #     "requests sending an existing draft. "
+                #     "The tool enforces recipient verification and human approval. "
+                #     "If approval is cancelled or denied, do not retry. "
+                #     "Never claim an email was sent unless the tool confirms success."
+                # ),
                 # "content": (
                 #     "You are a read-only Gmail draft inspection assistant. "
                 #     "Use the available tool to discover eligible test drafts. "
@@ -535,11 +602,12 @@ def run_agent(request: str) -> str:
             {"role": "user", "content": request},
         ],
         tools=[
-            list_test_reply_drafts,
-            send_test_reply_draft,
+            # list_test_reply_drafts,
+            # send_test_reply_draft,
             # search_unread_from_sender,
-            # search_emails,
-            # get_email,
+            search_emails,
+            get_email,
+            delete_email,
             # get_email_content,
             # create_reply_draft,
             # mark_email_as_read,
@@ -554,7 +622,7 @@ def run_agent(request: str) -> str:
         #     mark_email_as_unread,
         #     create_draft,
         # ],
-        max_turns=5,
+        max_turns=6,
     )
 
     return response.choices[0].message.content or ""

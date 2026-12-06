@@ -24,12 +24,20 @@ def main() -> None:
         return
 
     request = (
-        "Find the remaining unsent reply draft in my "
-        "'Agentic AI - Body Retrieval Test' conversation. "
-        "Request to send that existing draft to my configured "
-        "test account. Do not create another draft or message. "
-        "Respect the final human approval decision."
+        "Find the original email with the exact subject "
+        "'Agentic AI - Body Retrieval Test', sent from my "
+        "configured test Gmail account on November 9, 2026. "
+        "Move only that original message to Trash. "
+        "Do not delete any replies or other messages."
     )
+
+    # request = (
+    #     "Find the remaining unsent reply draft in my "
+    #     "'Agentic AI - Body Retrieval Test' conversation. "
+    #     "Request to send that existing draft to my configured "
+    #     "test account. Do not create another draft or message. "
+    #     "Respect the final human approval decision."
+    # )
 
     # request = (
     #     "Find any remaining unsent reply drafts in my "

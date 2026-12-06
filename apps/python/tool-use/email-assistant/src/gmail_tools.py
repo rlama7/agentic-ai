@@ -374,3 +374,20 @@ def get_email_content(message_id: str) -> dict:
         "message_id_header": headers.get("message-id", ""),
         "body": extract_plain_text(payload),
     }
+
+
+def trash_email(message_id: str) -> dict:
+    """Move one Gmail message to Trash without permanent deletion."""
+
+    if not message_id.strip():
+        raise ValueError("Message ID cannot be empty.")
+
+    credentials = get_credentials()
+    service = build("gmail", "v1", credentials=credentials)
+
+    response = service.users().messages().trash(userId="me", id=message_id).execute()
+
+    return {
+        "id": response["id"],
+        "trashed": "TRASH" in response.get("labelIds", []),
+    }
